@@ -32,7 +32,7 @@ export function classifyMerchantText(
   if (txType === 'CREDIT') {
     if (/(SALARY|PAYROLL|WAGES|REMUNERATION)/.test(u)) return { sarsCode: '3601', confidence: 98 };
     if (/(INTEREST|INT PAID|CREDIT INT)/.test(u)) return { sarsCode: '4201', confidence: 96 };
-    return { sarsCode: '3616', confidence: 62 };
+    return { sarsCode: '9999', confidence: 62 };
   }
 
   if (/(DISCOVERY|BONITAS|MOMENTUM HEALTH|MEDSHIELD|BESTMED)/.test(u)) {
@@ -66,7 +66,12 @@ export function parseBankStatementText(rawText: string, accountHint = 'DEFAULT')
     /^(\d{4}[-/]\d{2}[-/]\d{2}|\d{2}[-/]\d{2}[-/]\d{2,4}|\d{2}\s+[A-Za-z]{3}(?:\s+\d{2,4})?)\s+(.+?)\s+(-?[\d\s,]+\.\d{2})(?:\s*(Cr|CR|Dr|DR))?(?:\s+-?[\d\s,]+\.\d{2}(?:\s*(?:Cr|CR|Dr|DR))?)?$/;
 
   for (const rawLine of lines) {
-    const match = rawLine.trim().match(lineRegex);
+    // CSV accepts Date,Description,Amount with signed amounts and quoted commas.
+    const csv = rawLine.trim().match(/^(\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4}),(?:"((?:[^"]|"")*)"|([^,]+)),(-?\d+(?:\.\d{1,2})?)$/);
+    const normalized = csv
+      ? csv[1] + ' ' + (csv[2] ?? csv[3]).replace(/""/g, '"') + ' ' + Number(csv[4]).toFixed(2) + (Number(csv[4]) < 0 ? ' Dr' : ' Cr')
+      : rawLine.trim();
+    const match = normalized.match(lineRegex);
     if (!match) continue;
 
     const [, rawDate, rawDesc, rawAmt, crDrFlag] = match;
@@ -75,7 +80,7 @@ export function parseBankStatementText(rawText: string, accountHint = 'DEFAULT')
 
     const cleanDesc = redactSouthAfricanPII(rawDesc);
     const isCredit =
-      (crDrFlag && crDrFlag.toUpperCase() === 'CR') ||
+      crDrFlag ? crDrFlag.toUpperCase() === 'CR' :
       (numericAmt > 0 && /(CREDIT|DEPOSIT|SALARY|INTEREST|EFT IN|RTC)/.test(cleanDesc.toUpperCase()));
 
     const txType: 'CREDIT' | 'DEBIT' = isCredit ? 'CREDIT' : 'DEBIT';

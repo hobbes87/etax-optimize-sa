@@ -77,11 +77,20 @@ export interface TaxAssessmentResult {
 
 function sumByCode(transactions: TaxTransactionInput[], code: string): number {
   return transactions
-    .filter((t) => t.sarsCode === code)
+    .filter((t) => t.sarsCode === code && t.txType === (['3601', '3616', '4201'].includes(code) ? 'CREDIT' : 'DEBIT'))
     .reduce((acc, t) => acc + Math.max(0, Number(t.amount) || 0), 0);
 }
 
-function computeProgressiveTax(taxableIncome: number): number {
+function computeProgressiveTax(taxableIncome: number, year: number): number {
+  if (year === 2027) {
+    if (taxableIncome <= 245100) return taxableIncome * 0.18;
+    if (taxableIncome <= 383100) return 44118 + (taxableIncome - 245100) * 0.26;
+    if (taxableIncome <= 530200) return 79998 + (taxableIncome - 383100) * 0.31;
+    if (taxableIncome <= 695800) return 125599 + (taxableIncome - 530200) * 0.36;
+    if (taxableIncome <= 887000) return 185215 + (taxableIncome - 695800) * 0.39;
+    if (taxableIncome <= 1878600) return 259783 + (taxableIncome - 887000) * 0.41;
+    return 666339 + (taxableIncome - 1878600) * 0.45;
+  }
   const ti = Math.max(0, taxableIncome);
   if (ti <= 237100) return ti * 0.18;
   if (ti <= 370500) return 42678 + (ti - 237100) * 0.26;
@@ -93,8 +102,10 @@ function computeProgressiveTax(taxableIncome: number): number {
 }
 
 export function calculateSouthAfricanTax(input: TaxCalculationInput): TaxAssessmentResult {
-  const { age, isSaResident, scopeFlags, irp5Totals, transactions, optimizations } = input;
+  const { assessmentYear, age, isSaResident, scopeFlags, irp5Totals, transactions, optimizations } = input;
 
+  if (assessmentYear !== 2026 && assessmentYear !== 2027) throw new RangeError('Unsupported tax year.');
+  const is2027 = assessmentYear === 2027;
   const grossSalary3601 = Math.max(irp5Totals.gross3601 || 0, sumByCode(transactions, '3601'));
   const tradeIncome3616 = sumByCode(transactions, '3616');
   const totalGrossIncome = grossSalary3601 + tradeIncome3616;
@@ -105,7 +116,7 @@ export function calculateSouthAfricanTax(input: TaxCalculationInput): TaxAssessm
   const taxableInterest = Math.max(0, localInterest4201 - interestExemption);
 
   const raBase4006 = Math.max(irp5Totals.ra4006 || 0, sumByCode(transactions, '4006'));
-  const raStatutoryCap = Math.min(totalGrossIncome * 0.275, 350000);
+  const raStatutoryCap = Math.min(totalGrossIncome * 0.275, is2027 ? 430000 : 350000, totalGrossIncome + taxableInterest);
   const unusedRaHeadroom = Math.max(0, raStatutoryCap - raBase4006);
   const effectiveRaDeduction = Math.min(
     raBase4006 + (optimizations?.simulateMaxRaTopUp ? unusedRaHeadroom : 0),
@@ -149,30 +160,30 @@ export function calculateSouthAfricanTax(input: TaxCalculationInput): TaxAssessm
     Number((totalGrossIncome + localInterest4201 - totalDeductionsAndExemptions).toFixed(2))
   );
 
-  const grossNormalTax = Number(computeProgressiveTax(taxableIncome).toFixed(2));
+  const grossNormalTax = Number(computeProgressiveTax(taxableIncome, assessmentYear).toFixed(2));
   let ageRebates = 0;
   if (isSaResident) {
-    ageRebates += 17235;
-    if (age >= 65) ageRebates += 9444;
-    if (age >= 75) ageRebates += 3145;
+    ageRebates += is2027 ? 17820 : 17235;
+    if (age >= 65) ageRebates += is2027 ? 9765 : 9444;
+    if (age >= 75) ageRebates += is2027 ? 3249 : 3145;
   }
 
   const deps = Math.max(0, scopeFlags.medicalDependants || 0);
   let medicalSchemeCredits6A = 0;
   if (scopeFlags.medical) {
-    const monthlyMtc = 364 + (deps >= 1 ? 364 : 0) + Math.max(0, deps - 1) * 246;
+    const monthlyMtc = Math.min(1 + deps, 2) * (is2027 ? 376 : 364) + Math.max(0, deps - 1) * (is2027 ? 254 : 246);
     medicalSchemeCredits6A = monthlyMtc * 12;
   }
 
   const rawOutOfPocket4020 = sumByCode(transactions, '4020');
   const medContributions4005 = Math.max(irp5Totals.med4005 || 0, sumByCode(transactions, '4005'));
   let additionalMedicalCredits6B = 0;
-  if (scopeFlags.medical && (optimizations?.applyOutOfPocketMed ?? true) && rawOutOfPocket4020 > 0) {
+  if (scopeFlags.medical && (optimizations?.applyOutOfPocketMed ?? true)) {
     if (age >= 65) {
-      const excessContrib = Math.max(0, medContributions4005 - 3 * medicalSchemeCredits6A);
-      additionalMedicalCredits6B = Number(((excessContrib + rawOutOfPocket4020) * 0.333).toFixed(2));
+      const excessContrib = medContributions4005 - 3 * medicalSchemeCredits6A;
+      additionalMedicalCredits6B = Number((Math.max(0, excessContrib + rawOutOfPocket4020) / 3).toFixed(2));
     } else {
-      const excessContrib = Math.max(0, medContributions4005 - 4 * medicalSchemeCredits6A);
+      const excessContrib = medContributions4005 - 4 * medicalSchemeCredits6A;
       const pool = Math.max(0, excessContrib + rawOutOfPocket4020 - taxableIncome * 0.075);
       additionalMedicalCredits6B = Number((pool * 0.25).toFixed(2));
     }
@@ -186,7 +197,7 @@ export function calculateSouthAfricanTax(input: TaxCalculationInput): TaxAssessm
   let auditRiskScore = 10;
   const advisories: TaxAssessmentResult['advisories'] = [];
 
-  if (payeWithheld4102 === 0 && grossSalary3601 > 95750) {
+  if (payeWithheld4102 === 0 && grossSalary3601 > (is2027 ? 99000 : 95750)) {
     auditRiskScore += 15;
     advisories.push({
       priority: 'CRITICAL',

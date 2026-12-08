@@ -1,0 +1,46 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { createHash } from 'node:crypto';
+import { factsSchema, assess, rules, type Year } from '@/lib/assessment';
+import { prisma } from '@/lib/prisma';
+import { sessionUser } from '@/lib/session';
+
+const revision = (snapshot:string|null) => createHash('sha256').update(snapshot ?? '').digest('hex');
+const error = (message:string,status:number) => NextResponse.json({error:message},{status});
+function checkout(record: { status: string; classification: string; calculationSnapshot: string | null }) {
+  const configured = process.env.PAYGATE_ID && process.env.PAYGATE_SECRET && process.env.PAYGATE_SECRET !== 'secret'
+    && process.env.NEXT_PUBLIC_APP_URL?.startsWith('https://');
+  if (!configured || !record.calculationSnapshot || !['DRAFT', 'CALCULATED_PREVIEW'].includes(record.status)) return null;
+  return ['PROVISIONAL_IRP6', 'SOLE_PROPRIETOR_SIDE_BUSINESS', 'SMALL_BUSINESS_CORP'].includes(record.classification) ? 49900 : 29900;
+}
+export async function GET(req:NextRequest) {
+  const userId=sessionUser(req);
+  if(!userId) return error('Sign in first.',401);
+  const record=await prisma.taxYear.findFirst({where:{id:req.nextUrl.searchParams.get('taxYearId')??'',userId}});
+  if(!record) return error('Assessment not found.',404);
+  const snapshot=JSON.parse(record.calculationSnapshot??'null');
+  return NextResponse.json({revision:revision(record.calculationSnapshot),facts:snapshot?.facts??null,checkoutCents:checkout(record),
+    legacy:!!snapshot&&!snapshot.facts,report:snapshot?.report??null, reviewed:snapshot?.reviewed===true},{headers:{'Cache-Control':'no-store'}});
+}
+export async function POST(req:NextRequest) {
+  const userId=sessionUser(req);
+  if(!userId) return error('Sign in first.',401);
+  const body=await req.json().catch(()=>null);
+  if(typeof body?.taxYearId!=='string') return error('Choose an assessment.',400);
+  const record=await prisma.taxYear.findFirst({where:{id:body.taxYearId,userId},include:{transactions:true}});
+  if(!record) return error('Assessment not found.',404);
+  if(record.lockedAt) return error('This historical assessment is closed.',409);
+  if(!(record.assessmentYear in rules)) return error('Rules for this year need verification.',422);
+  const parsed=factsSchema.safeParse(body.facts);
+  if(!parsed.success) return error(parsed.error.issues.map(i=>i.path.join('.')+' '+i.message).join('; ').slice(0,600),422);
+  if(body.revision!==revision(record.calculationSnapshot)) return error('Assessment changed. Reopen the review before saving.',409);
+  const facts=parsed.data;
+  const linked=[...facts.excludedTransactions,...facts.expenses.flatMap(e=>e.transactionId?[e.transactionId]:[])];
+  if(linked.some(id=>!record.transactions.some(t=>t.id===id))) return error('Review the payment links for this assessment.',422);
+  const report=assess(record.assessmentYear as Year,facts,record.transactions);
+  if(body.reviewed===true && (report.issues.length || !Object.keys(report.fields).length)) return error('Resolve issues and review available filing fields first.',422);
+  const previous=JSON.parse(record.calculationSnapshot??'null');
+  const snapshot=JSON.stringify({facts,report,reviewed:body.reviewed===true,legacy:previous?.facts?previous.legacy:previous});
+  const saved=await prisma.taxYear.updateMany({where:{id:record.id,userId,lockedAt:null,updatedAt:record.updatedAt},data:{calculationSnapshot:snapshot}});
+  if(saved.count!==1) return error('Assessment changed. Reopen review.',409);
+  return NextResponse.json({revision:revision(snapshot),report,reviewed:body.reviewed===true,checkoutCents:checkout({...record,calculationSnapshot:snapshot})});
+}

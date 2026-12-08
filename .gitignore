@@ -6,3 +6,6 @@ node_modules
 *.db
 venv/
 **/__pycache__/
+
+.next/
+*.tsbuildinfo

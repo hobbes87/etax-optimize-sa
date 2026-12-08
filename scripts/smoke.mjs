@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+
+const base = process.env.ETAX_TEST_URL ?? 'http://localhost:3000';
+const dossier = randomUUID();
+const password = 'Synthetic smoke test password';
+const json = (request) => ({ method: 'POST', body: JSON.stringify(request), headers: { 'Content-Type': 'application/json' } });
+
+async function call(path, options = {}, status = 200, cookie = '') {
+  const response = await fetch(base + path, {
+    ...options,
+    headers: { ...options.headers, ...(cookie ? { Cookie: cookie } : {}) },
+  });
+  const data = await response.json();
+  assert.equal(response.status, status, path + ' returned ' + JSON.stringify(data));
+  return { data, response };
+}
+
+async function account(index) {
+  const email = dossier + '-' + index + '@example.test';
+  const phone = '082' + String(Math.floor(Math.random() * 10_000_000)).padStart(7, '0');
+  const route = '/api/auth/otp';
+  const { data } = await call(route, json({
+    action: 'REQUEST_OTP', purpose: 'REGISTER', fullName: 'Synthetic Taxpayer', email, phone, password, popiaConsent: true,
+  }));
+  assert.match(data.sandboxOtp, /^\d{6}$/);
+  const verification = { action: 'VERIFY_OTP', userId: data.userId, otp: data.sandboxOtp };
+  await call(route, json({ ...verification, otp: data.sandboxOtp === '123456' ? '654321' : '123456' }), 401);
+  const signedIn = await call(route, json(verification));
+  await call(route, json(verification), 400);
+  return { id: data.userId, cookie: signedIn.response.headers.get('set-cookie').split(';')[0], email };
+}
+
+const home = await fetch(base);
+assert.equal(home.status, 200);
+assert.match(await home.text(), /eTaxOptimize/);
+await call('/api/taxyear', {}, 401);
+const taxpayer = await account(1);
+const stranger = await account(2);
+await call('/api/auth/otp', json({ action: 'REQUEST_OTP', purpose: 'LOGIN', identifier: taxpayer.email, password: 'Incorrect password' }), 401);
+const { data: login } = await call('/api/auth/otp', json({ action: 'REQUEST_OTP', purpose: 'LOGIN', identifier: taxpayer.email, password }));
+await call('/api/auth/otp', json({ action: 'VERIFY_OTP', userId: taxpayer.id, otp: login.sandboxOtp }));
+const { data: { taxYear } } = await call('/api/taxyear', json({
+  userId: stranger.id, assessmentYear: 2027, age: 35, scopeFlags: {},
+}), 200, taxpayer.cookie);
+assert.equal(taxYear.userId, taxpayer.id);
+const { data: strangerYears } = await call('/api/taxyear?userId=' + taxpayer.id, {}, 200, stranger.cookie);
+assert.deepEqual(strangerYears.taxYears, []);
+
+async function upload(category, body, filename, status = 200) {
+  const form = new FormData();
+  form.append('taxYearId', taxYear.id);
+  form.append('docCategory', category);
+  form.append('file', new Blob([body]), filename);
+  return (await call('/api/documents/parse', { method: 'POST', body: form }, status, taxpayer.cookie)).data;
+}
+await upload('BANK_STATEMENT', 'invalid statement', 'bank.csv', 422);
+const sheet = 'Date,Description,Amount\n2026-04-01,"Salary, ACME",25000\n2026-04-03,Internal transfer,500.00\n2026-04-04,Local interest,125.00';
+const imported = await upload('BANK_STATEMENT', sheet, 'bank.csv');
+assert.equal(imported.insertedTransactions, 3);
+assert.equal((await upload('BANK_STATEMENT', sheet, 'bank.csv')).insertedTransactions, 0);
+const pdf = await readFile(new URL('./fixtures/statement.pdf', import.meta.url));
+const pdfResult = await upload('BANK_STATEMENT', pdf, 'statement.pdf');
+assert.equal(pdfResult.insertedTransactions, 1);
+assert.ok(pdfResult.transactions.some(row => row.sarsCode === '4201' && row.amount === 130));
+await upload('BANK_STATEMENT', 'invalid PDF', 'invalid.pdf', 422);
+const transfer = imported.transactions.find(record => record.description === 'Internal transfer');
+assert.equal(transfer.sarsCode, '9999');
+const clarify = json({ transactionId: transfer.id, sarsCode: '9999' });
+await call('/api/transactions/clarify', clarify, 404, stranger.cookie);
+assert.equal((await call('/api/transactions/clarify', clarify, 200, taxpayer.cookie)).data.transaction.clarifiedByUser, true);
+
+const url = '/api/tax/calculate';
+const ownerRead = await call(url+'?taxYearId='+taxYear.id, {}, 200, taxpayer.cookie);
+await call(url+'?taxYearId='+taxYear.id, {}, 404, stranger.cookie);
+const facts = { dob:'1990-01-01', period:'full', disability:'none', scheme:'none', coverage:[], expenses:[],
+  excludedTransactions:[], salary:300000, paye:42000, provisional:0, retirement:0, donations:0, interest:125, payrollMtc:0,
+  foreign:false, otherIncome:false, reconciled:true, assessment:'none', taxpayerType:'non-provisional' };
+const calc = {taxYearId:taxYear.id, facts, revision:ownerRead.data.revision};
+await call(url,json(calc),404,stranger.cookie);
+const { data } = await call(url,json(calc),200,taxpayer.cookie);
+assert.equal(data.report.liability,40572);
+assert.equal(data.report.balance,1428);
+assert.deepEqual(data.report.fields,{});
+await call(url,json(calc),409,taxpayer.cookie);
+const saved = await call(url+'?taxYearId='+taxYear.id, {}, 200, taxpayer.cookie);
+assert.deepEqual(saved.data.facts,facts);
+assert.equal(saved.data.report.version,data.report.version);
+await upload('ITR12','Synthetic calculation summary','itr12.txt');
+await upload('ITA34','Synthetic notice','ita34.txt');
+await upload('ITSA','Synthetic statement','itsa.txt');
+const years = await call('/api/taxyear',{},200,taxpayer.cookie);
+assert.equal(years.data.taxYears[0].status,'DRAFT');
+assert.equal(years.data.taxYears[0].lockedAt,null);
+const older = await call('/api/taxyear', json({ openOnly: true, assessmentYear: 2026 }), 200, taxpayer.cookie);
+const olderId = older.data.taxYear.id;
+const olderReview = await call(url + '?taxYearId=' + olderId, {}, 200, taxpayer.cookie);
+const olderResult = await call(url, json({ taxYearId: olderId, revision: olderReview.data.revision, facts }), 200, taxpayer.cookie);
+assert.equal(olderResult.data.report.liability, 41797);
+assert.equal(olderResult.data.report.balance, 203);
+const who = await call('/api/auth/session', {}, 200, taxpayer.cookie);
+assert.equal(who.data.user.id, taxpayer.id);
+const logout = await call('/api/auth/session', { method: 'DELETE' }, 200, taxpayer.cookie);
+assert.match(logout.response.headers.get('set-cookie'), /etax_session=;/);
+console.log('PASS: registration, sign-in, session, account isolation, CSV and PDF import, ledger, persisted 2026 and 2027 calculations, documents, sign-out.');

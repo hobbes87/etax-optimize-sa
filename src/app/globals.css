@@ -1,0 +1,9 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.assessment label { display:block; margin:.4rem 0; }
+.assessment input:not([type=checkbox]), .assessment select { border:1px solid #94a3b8; padding:.25rem .5rem; border-radius:.25rem; }
+.assessment button { background:#00345b; color:white; padding:.4rem .75rem; border-radius:.25rem; }
+.assessment fieldset { padding:.6rem; border:1px solid #cbd5e1; }
+.assessment a { color:#006675; text-decoration:underline; }
