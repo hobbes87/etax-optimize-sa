@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { smsConfiguration, sendVerificationCode } from '@/lib/sms';
 import bcrypt from 'bcryptjs';
+import { allowAuthAttempt } from '@/lib/auth-rate-limit';
 import { prisma } from '@/lib/prisma';
 import { normalizeSaPhone } from '@/lib/popia-scrubber';
 
@@ -12,7 +13,7 @@ function hashOtp(otp: string): string {
   return crypto.createHmac('sha256', pepper).update(otp).digest('hex');
 }
 
-async function issueCode(user: { id: string; phone: string }, purpose: 'REGISTER' | 'LOGIN') {
+async function issueCode(user: { id: string; phone: string }, purpose: 'REGISTER' | 'LOGIN' | 'RESET') {
   const sandbox = sandboxEnabled();
   const config = smsConfiguration();
   if (!sandbox && !config) return NextResponse.json({ error: 'SMS delivery is not configured.' }, { status: 503 });
@@ -39,9 +40,29 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { action } = body;
+    const denied = () => NextResponse.json({ error: 'Too many requests. Try again in five minutes.' }, { status: 429 });
+    // Use the Vercel-controlled client address header only in hosted requests.
+    // Local development uses a shared bucket; per-identifier buckets remain active.
+    const client = process.env.VERCEL === '1' ? req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown' : 'local';
+    if (!await allowAuthAttempt('client', client, 60)) return denied();
+    const rawIdentifier = body.identifier ?? body.email ?? body.userId;
+    if (typeof rawIdentifier === 'string' && rawIdentifier.length <= 254) {
+      const identifier = normalizeSaPhone(rawIdentifier.trim()).toLowerCase();
+      if (!await allowAuthAttempt('action:' + String(action).slice(0, 32), identifier, 10)) return denied();
+    }
 
     if (!sandboxEnabled() && !smsConfiguration()) return NextResponse.json({ error: 'SMS delivery is not configured.' }, { status: 503 });
     hashOtp('configuration-check');
+    if (action === 'REQUEST_RESET') {
+      if (typeof body.identifier !== 'string' || body.identifier.length > 254) return NextResponse.json({ error: 'Enter your registered email or cellphone.' }, { status: 400 });
+      const identifier = body.identifier.trim();
+      const user = await prisma.user.findFirst({
+        where: { isVerified: true, OR: [{ email: identifier.toLowerCase() }, { phone: normalizeSaPhone(identifier) }] },
+      });
+      if (!user) return NextResponse.json({ error: 'No verified account found.' }, { status: 404 });
+      return issueCode(user, 'RESET');
+    }
+
     if (action === 'REQUEST_OTP') {
       const { identifier, password, purpose, fullName, email, phone, popiaConsent, specialDataConsent } = body;
 
@@ -85,11 +106,13 @@ export async function POST(req: NextRequest) {
       return await issueCode(user, 'LOGIN');
     }
 
-    if (action === 'VERIFY_OTP') {
+    if (action === 'VERIFY_OTP' || action === 'RESET_PASSWORD') {
+      const resetting = action === 'RESET_PASSWORD';
+      if (resetting && (typeof body.password !== 'string' || body.password.length < 8 || Buffer.byteLength(body.password) > 72)) return NextResponse.json({ error: 'Use a password of at least 8 characters and at most 72 bytes.' }, { status: 400 });
       const { userId, otp } = body;
       if (typeof userId !== 'string' || !/^\d{6}$/.test(String(otp))) return NextResponse.json({ error: 'Enter the six-digit verification code.' }, { status: 400 });
       const token = await prisma.otpToken.findFirst({
-        where: { userId, consumed: false, expiresAt: { gt: new Date() } },
+        where: { userId, consumed: false, expiresAt: { gt: new Date() }, purpose: resetting ? 'RESET' : { in: ['LOGIN', 'REGISTER'] } },
         orderBy: { createdAt: 'desc' },
       });
 
@@ -105,13 +128,19 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Incorrect OTP code.' }, { status: 401 });
       }
 
+      const replacementHash = resetting ? await bcrypt.hash(body.password, 12) : null;
       const user = await prisma.$transaction(async (tx) => {
         const claimed = await tx.otpToken.updateMany({ where: { id: token.id, consumed: false, attempts: { lt: 3 }, expiresAt: { gt: new Date() } }, data: { consumed: true } });
         if (!claimed.count) return null;
         await tx.otpToken.updateMany({ where: { userId, consumed: false }, data: { consumed: true } });
-        return tx.user.update({ where: { id: userId }, data: { isVerified: true } });
+        if (replacementHash) {
+          await tx.session.deleteMany({ where: { userId } });
+          await tx.auditLog.create({ data: { userId, action: 'PASSWORD_RESET', metaHash: crypto.createHash('sha256').update(token.id).digest('hex') } });
+        }
+        return tx.user.update({ where: { id: userId }, data: replacementHash ? { passwordHash: replacementHash } : { isVerified: true } });
       });
       if (!user) return NextResponse.json({ error: 'Verification code already used or expired.' }, { status: 400 });
+      if (resetting) return NextResponse.json({ reset: true }, { headers: { 'Cache-Control': 'no-store' } });
       return await setSession(NextResponse.json({
         authenticated: true,
         user: { id: user.id, fullName: user.fullName, email: user.email, phone: user.phone },

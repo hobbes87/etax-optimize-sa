@@ -45,7 +45,7 @@ export default function TaxEngineWorkspace() {
 
   // Stage 0: Auth & POPIA Gate
   const [user, setUser] = useState<{ id: string; fullName: string; email: string; phone: string } | null>(null);
-  const [authMode, setAuthMode] = useState<'LOGIN' | 'REGISTER' | 'OTP'>('LOGIN');
+  const [authMode, setAuthMode] = useState<'LOGIN' | 'REGISTER' | 'OTP' | 'RESET' | 'RESET_OTP'>('LOGIN');
   const [pendingUserId, setPendingUserId] = useState('');
   const [sandboxOtp, setSandboxOtp] = useState('');
 
@@ -85,14 +85,19 @@ export default function TaxEngineWorkspace() {
     const payload = Object.fromEntries(fd.entries());
 
     try {
-      if (authMode === 'OTP') {
+      if (authMode === 'OTP' || authMode === 'RESET_OTP') {
         const res = await fetch('/api/auth/otp', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'VERIFY_OTP', userId: pendingUserId, otp: payload.otp }),
+          body: JSON.stringify({ action: authMode === 'RESET_OTP' ? 'RESET_PASSWORD' : 'VERIFY_OTP', userId: pendingUserId, otp: payload.otp, password: payload.password }),
         });
         const data = await res.json();
-        if (data.authenticated) {
+        if (data.reset) {
+          setSandboxOtp('');
+          setPendingUserId('');
+          setAuthMode('LOGIN');
+          setStatusMsg('Password changed. Sign in with your new password.');
+        } else if (data.authenticated) {
           setSandboxOtp('');
           setUser(data.user);
           setStage(1);
@@ -106,7 +111,7 @@ export default function TaxEngineWorkspace() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'REQUEST_OTP',
+          action: authMode === 'RESET' ? 'REQUEST_RESET' : 'REQUEST_OTP',
           purpose: authMode,
           ...payload,
           popiaConsent: Boolean(payload.popiaConsent),
@@ -117,7 +122,7 @@ export default function TaxEngineWorkspace() {
       if (data.userId) {
         setPendingUserId(data.userId);
         if (data.sandboxOtp) setSandboxOtp(data.sandboxOtp);
-        setAuthMode('OTP');
+        setAuthMode(authMode === 'RESET' ? 'RESET_OTP' : 'OTP');
       } else {
         setStatusMsg(data.error || 'Authentication failed');
       }
@@ -280,7 +285,7 @@ Your tax, made simpler • Independent service, not affiliated with SARS
                 ? 'Sign in to your account'
                 : authMode === 'REGISTER'
                   ? 'Create your account'
-                  : 'Verify your cellphone'}
+                  : authMode === 'RESET' ? 'Recover your account' : authMode === 'RESET_OTP' ? 'Choose a new password' : 'Verify your cellphone'}
             </h2>
             <p className="text-xs text-slate-500 mb-4">Use your South African cellphone number to verify your account.</p>
 
@@ -315,7 +320,9 @@ Your tax, made simpler • Independent service, not affiliated with SARS
                 </>
               )}
 
-              {authMode === 'OTP' && (
+              {authMode === 'RESET' && <input name="identifier" required placeholder="Registered email or cellphone" className="w-full border rounded px-3 py-2 text-sm" />}
+              {authMode === 'RESET_OTP' && <input name="password" type="password" autoComplete="new-password" minLength={8} required placeholder="New password" className="w-full border rounded px-3 py-2 text-sm" />}
+              {(authMode === 'OTP' || authMode === 'RESET_OTP') && (
                 <input
                   name="otp"
                   maxLength={6}
@@ -332,14 +339,15 @@ Your tax, made simpler • Independent service, not affiliated with SARS
                 className="w-full flex items-center justify-center gap-2 bg-[#002F5F] hover:bg-[#007A87] text-white font-semibold py-2 rounded text-sm"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>{authMode === 'OTP' ? 'Verify and sign in' : 'Continue securely'}</span>
+                <span>{authMode === 'OTP' ? 'Verify and sign in' : authMode === 'RESET_OTP' ? 'Reset password' : 'Continue securely'}</span>
               </button>
             </form>
 
             <div className="mt-4 pt-3 border-t text-center">
+              {authMode === 'LOGIN' && <button type="button" onClick={() => { setAuthMode('RESET'); setStatusMsg(''); }} className="block mx-auto mb-3 text-xs font-semibold text-[#007A87] hover:underline">Forgot your password?</button>}
               <button
                 type="button"
-                onClick={() => setAuthMode(authMode === 'LOGIN' ? 'REGISTER' : 'LOGIN')}
+                onClick={() => { setSandboxOtp(''); setPendingUserId(''); setStatusMsg(''); setAuthMode(authMode === 'LOGIN' ? 'REGISTER' : 'LOGIN'); }}
                 className="text-xs font-semibold text-[#007A87] hover:underline"
               >
                 {authMode === 'LOGIN' ? 'New Taxpayer? Register Account' : 'Already Registered? Sign In'}

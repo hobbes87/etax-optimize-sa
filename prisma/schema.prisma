@@ -105,3 +105,11 @@ model Session {
 
   @@index([userId, expiresAt])
 }
+
+model AuthRateLimit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}

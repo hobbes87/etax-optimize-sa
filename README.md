@@ -44,3 +44,11 @@ In Chrome open `chrome://extensions` or in Edge open `edge://extensions`. Enable
 Vercel runtime settings required for authentication are `DATABASE_URL`, `AUTH_SECRET`, `OTP_PEPPER`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER`. Set `ETAX_SANDBOX=false` for live delivery. Keep preview and production database credentials separate. Checkout additionally requires `PAYGATE_ID`, `PAYGATE_SECRET` and `NEXT_PUBLIC_APP_URL`. Use merchant sandbox credentials for preview.
 
 Sessions expire after eight hours. Signing out revokes that session on the server. Deploy the revocable sessions migration before serving this version. On upgrade, previously issued cookies require users to sign in again.
+
+### Authentication hardening (10 December 2026)
+- Password recovery sends a purpose-specific SMS OTP to a verified account. Successful recovery invalidates all existing sessions, records a password reset audit event and requires a fresh sign-in.
+- Authentication attempts are limited in database-backed five-minute windows, keyed by an HMAC rather than raw contact information. This is an application-level control, not a substitute for a production WAF or monitoring.
+- API responses are non-cacheable; browser cross-origin writes are rejected except the PayGate callbacks. Security headers limit framing and browser permissions.
+- Apply `20261210100000_auth_rate_limit` after the revocable sessions migration on the isolated PostgreSQL environment before deploying the updated authentication routes.
+- Local verification: clean install, lint, typecheck, production build, seven assessment regression tests and extended HTTP smoke tests (including synthetic payment notifications, password recovery, replay protection, rate limiting and cross-origin checks). Live SMS and merchant settlement have not been tested.
+- The manual filing assistant remains manual; no live SARS autofill has been verified. Database configuration, actual migration and preview/production isolation must be confirmed before a live release.

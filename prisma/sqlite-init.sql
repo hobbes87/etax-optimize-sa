@@ -119,3 +119,10 @@ CREATE TABLE IF NOT EXISTS "Session" (
 );
 
 CREATE INDEX IF NOT EXISTS "Session_userId_expiresAt_idx" ON "Session"("userId", "expiresAt");
+
+CREATE TABLE IF NOT EXISTS "AuthRateLimit" (
+  "key" TEXT NOT NULL PRIMARY KEY,
+  "count" INTEGER NOT NULL,
+  "expiresAt" DATETIME NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "AuthRateLimit_expiresAt_idx" ON "AuthRateLimit"("expiresAt");
