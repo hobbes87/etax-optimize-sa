@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assess, factsSchema } from '../src/lib/assessment.ts';
+import { assess, factsSchema, selectableAssessmentYears } from '../src/lib/assessment.ts';
 const base={dob:'1990-01-01',period:'full',disability:'none',scheme:'none',coverage:[],expenses:[],excludedTransactions:[],
   salary:300000,paye:0,provisional:0,retirement:0,donations:0,interest:0,payrollMtc:0,foreign:false,otherIncome:false,reconciled:true,assessment:'none',taxpayerType:'non-provisional'};
 const payment={reference:'A',paidDate:'2026-02-01',beneficiary:'Self',amount:1000,reimbursed:700,recoverable:0,taxpayerPaid:true,qualifying:true,submitted:true,onCertificate:true,kind:'ordinary'};
@@ -42,4 +42,15 @@ test('SARS medical guide Issue 18, example 19',()=>{
 test('form availability is independent of rates and notice status',()=>{
   assert.equal(run({expenses:[payment],assessment:'correct'}).fields['4020'],undefined);
   assert.deepEqual(run({},2027).fields,{});
+});
+
+test('historical estimates and South African year rollover', () => {
+  assert.deepEqual(selectableAssessmentYears(new Date('2027-02-28T21:59:59Z')), [2027, 2026, 2025, 2024]);
+  assert.deepEqual(selectableAssessmentYears(new Date('2027-02-28T22:00:00Z')), [2027, 2026, 2025]);
+  const leapDay = { ...payment, paidDate: '2024-02-29' };
+  const historical = run({ dob: '1959-02-28', expenses: [leapDay] }, 2024);
+  assert.equal(historical.ageRebate, 26679);
+  assert.equal(historical.qualifying, 300);
+  assert.deepEqual(historical.fields, {});
+  assert.equal(run({}, 2025).normalTax, 59032);
 });

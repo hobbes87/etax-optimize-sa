@@ -9,3 +9,5 @@ venv/
 
 .next/
 *.tsbuildinfo
+
+/prisma/.sandbox.prisma

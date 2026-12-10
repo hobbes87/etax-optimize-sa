@@ -8,11 +8,12 @@ const blank:Facts={dob:'',period:'unknown',disability:'none',scheme:'none',cover
 const months=['March','April','May','June','July','August','September','October','November','December','January','February'];
 const amounts={salary:'IRP5 taxable remuneration including benefits',paye:'PAYE withheld',provisional:'Provisional tax paid',retirement:'Certified retirement contributions (section 11F)',donations:'Section 18A receipted donations',interest:'Local taxable-account interest before exemption',payrollMtc:'Section 6A credit already reflected through payroll'};
 const currency=(amount:number|null)=>amount===null?'Pending review':new Intl.NumberFormat('en-ZA',{style:'currency',currency:'ZAR'}).format(amount);
+type VisibleReport = Pick<Assessment, 'year' | 'version' | 'balance' | 'issues' | 'guidance'> | Assessment;
 type Expense=Facts['expenses'][number];
 export default function AssessmentReview({id,year,rows,auto}:{id:string;year:number;rows:MedicalRow[];auto:Facts['assessment']}) {
   const [facts,setFacts]=useState<Facts>({...blank,assessment:auto});
   const [revision,setRevision]=useState('');
-  const [report,setReport]=useState<Assessment|null>(null);
+  const [report,setReport]=useState<VisibleReport|null>(null);
   const [checkoutCents, setCheckoutCents] = useState<number | null>(null);
   const [message,setMessage]=useState('');
   const [busy,setBusy]=useState(false);
@@ -38,11 +39,19 @@ export default function AssessmentReview({id,year,rows,auto}:{id:string;year:num
       const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({taxYearId:id,revision,facts,reviewed})});
       const data=await res.json();if(!res.ok) throw Error(data.error);
       setCheckoutCents(data.checkoutCents);setRevision(data.revision);setReport(data.report);
-      if(reviewed){window.postMessage({type:'ETAX_OPTIMIZE_AUTOFILL',assessmentYear:year,reviewed:true,
-        payload:Object.fromEntries(Object.entries((data.report as Assessment).fields).map(([code,f])=>[code,f.amount.toFixed(2)]))},location.origin);
-        setMessage('Reviewed fields sent to the extension. Confirm the year and figures on SARS eFiling.');}
+      if(reviewed) setMessage('Filing fields reviewed. Compare these figures with SARS eFiling before entering them manually.');
     }catch(e){setMessage(e instanceof Error?e.message:'Could not save assessment.');}finally{setBusy(false);}
   }
+  function downloadReport(report: Assessment) {
+    const file = new Blob([JSON.stringify({ ...report, evidence: facts }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'etaxoptimize-' + report.year + '-report.json';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   async function openCheckout() {
     setBusy(true);
     try {
@@ -110,11 +119,13 @@ export default function AssessmentReview({id,year,rows,auto}:{id:string;year:num
     {report&&<section aria-label="Assessment result"><h3>{year} calculation</h3>
       <p>{report.guidance} <a href={sources.filing}>SARS filing guidance</a></p>
       {report.issues.map((issue,i)=><p key={i}>Review required · {issue}</p>)}
-      {Object.entries({'Section 11F deduction':report.retirement,'Section 18A deduction':report.donations,'Taxable income in reviewed inputs':report.taxableIncome,'Normal tax on these inputs':report.normalTax,'Section 6 age rebate':report.ageRebate,'Section 6A annual medical credit':report.mtc,'Payroll medical credit already reflected (reference only)':report.payrollMtc,'Qualifying medical expenses':report.qualifying,'Section 6B credit':report.amtc,'Section 6quat credit':report.foreignCredit,'Final liability':report.liability,'PAYE':report.paye,'Provisional payments':report.provisional,'Estimated refund (+) or payable (−)':report.balance}).map(([label,n])=><p key={label}>{label}: {currency(n)}</p>)}
+      {'fields' in report && <>{Object.entries({'Section 11F deduction':report.retirement,'Section 18A deduction':report.donations,'Taxable income in reviewed inputs':report.taxableIncome,'Normal tax on these inputs':report.normalTax,'Section 6 age rebate':report.ageRebate,'Section 6A annual medical credit':report.mtc,'Payroll medical credit already reflected (reference only)':report.payrollMtc,'Qualifying medical expenses':report.qualifying,'Section 6B credit':report.amtc,'Section 6quat credit':report.foreignCredit,'Final liability':report.liability,'PAYE':report.paye,'Provisional payments':report.provisional,}).map(([label,n])=><p key={label}>{label}: {currency(n)}</p>)}
       <p>Rule {report.version} · <a href={sources.rates}>Age rebates and bands</a> · <a href={sources.monthly}>Monthly credits</a> · <a href={sources.medical}>Medical eligibility</a></p>
       {Object.entries(report.fields).map(([code,f])=><p key={code}>{code} · {currency(f.amount)} · {f.references.join(', ')} · <a href={f.source}>ITR12 field guide</a></p>)}
+      <button type="button" onClick={() => downloadReport(report)}>Download calculation report (JSON)</button>
+      {!!Object.keys(report.fields).length&&<button disabled={busy} onClick={()=>save(true)}>Confirm reviewed filing fields</button>}</>}
       {checkoutCents !== null && <button disabled={busy} onClick={openCheckout}>Pay assessment fee of {currency(checkoutCents / 100)} with PayGate</button>}
-      {!!Object.keys(report.fields).length&&<button disabled={busy} onClick={()=>save(true)}>Confirm reviewed fields and send to extension</button>}
+      <p>Estimated refund (+) or payable (−) {currency(report.balance)}</p>
     </section>}
   </section>;
 }

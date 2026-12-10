@@ -1,21 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "eTaxOptimize SA — Guided SARS eFiling Auto-Fill",
-  "version": "1.0.0",
-  "description": "Populates verified SARS ITR12 source-code boxes locally in your browser without storing credentials.",
-  "permissions": ["activeTab", "scripting", "storage"],
-  "host_permissions": [
-    "https://secure.sarsefiling.co.za/*",
-    "http://localhost:3000/*"
-  ],
-  "content_scripts": [
-    {
-      "matches": [
-        "https://secure.sarsefiling.co.za/*",
-        "http://localhost:3000/*"
-      ],
-      "js": ["content.js"],
-      "run_at": "document_idle"
-    }
-  ]
+  "name": "eTaxOptimize Filing Assistant",
+  "version": "1.1.0",
+  "description": "Manual filing guidance for South African individual income tax returns.",
+  "action": { "default_popup": "filing.html" }
 }

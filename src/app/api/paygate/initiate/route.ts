@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { sessionUser } from '@/lib/session';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { generatePayGateChecksum } from '@/lib/paygate';
+import { assessmentPriceCents, generatePayGateChecksum } from '@/lib/paygate';
 
 export async function POST(req: NextRequest) {
   try {
@@ -19,10 +19,8 @@ export async function POST(req: NextRequest) {
 
     if (isAmendment) return NextResponse.json({ error: 'Amendment checkout is unavailable.' }, { status: 409 });
     if (!['DRAFT', 'CALCULATED_PREVIEW'].includes(taxYear.status)) return NextResponse.json({ error: 'Calculate a preview before checkout.' }, { status: 409 });
-    let amountCents = 29900;
-    if (['PROVISIONAL_IRP6', 'SOLE_PROPRIETOR_SIDE_BUSINESS', 'SMALL_BUSINESS_CORP'].includes(taxYear.classification)) {
-      amountCents = 49900;
-    }
+    const amountCents = assessmentPriceCents(taxYear.classification);
+    if (amountCents === null) return NextResponse.json({ error: 'Assessment pricing is unavailable.' }, { status: 503 });
 
     const secret = process.env.PAYGATE_SECRET;
     if (!secret || secret === 'secret') return NextResponse.json({ error: 'Payments are unavailable.' }, { status: 503 });
@@ -78,8 +76,7 @@ export async function POST(req: NextRequest) {
       checkoutEndpoint: 'https://secure.paygate.co.za/payweb3/process.trans',
       fields: { PAY_REQUEST_ID: payRequestId, CHECKSUM: checksum },
     });
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'PayGate initiation failed';
-    return NextResponse.json({ error: msg }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'PayGate initiation failed' }, { status: 500 });
   }
 }

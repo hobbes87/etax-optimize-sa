@@ -5,7 +5,7 @@ const cookieName = 'etax_session';
 const lifetime = 8 * 60 * 60;
 
 export function sandboxEnabled() {
-  return process.env.ETAX_SANDBOX === 'true';
+  return process.env.ETAX_SANDBOX === 'true' && process.env.VERCEL_ENV !== 'production';
 }
 
 function signature(payload: string) {

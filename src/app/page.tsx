@@ -1,7 +1,7 @@
 'use client';
 
 import AssessmentReview from './AssessmentReview';
-import type { Facts } from '@/lib/assessment';
+import { currentAssessmentYear, selectableAssessmentYears, type Facts } from '@/lib/assessment';
 import React, { useEffect, useState } from 'react';
 import {
   ShieldCheck,
@@ -51,7 +51,7 @@ export default function TaxEngineWorkspace() {
 
   // Active TaxYear Record
   const [taxYearId, setTaxYearId] = useState('');
-  const [assessmentYear, setAssessmentYear] = useState(2026);
+  const [assessmentYear, setAssessmentYear] = useState(() => selectableAssessmentYears().find(year => year < currentAssessmentYear()) ?? currentAssessmentYear());
   const [auto, setAuto] = useState<Facts['assessment']>('unknown');
 
   // Stage 2 & 3: Vault Documents & Deduplicated Transactions
@@ -356,7 +356,7 @@ Your tax, made simpler • Independent service, not affiliated with SARS
               Choose the assessment year shown on your certificates and check your SARS notices.
             </p>
 
-            <div className="mb-6 grid gap-3 sm:grid-cols-3">{[2026, 2025, 2024].map(year => <button key={year} type="button" disabled={year !== 2026} onClick={() => {setAssessmentYear(year);setTaxYearId('');setAuto('unknown');}} className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-left disabled:opacity-70"><span className="block text-xl font-bold text-[#003B70]">{year}</span><span className="text-sm">{year === 2026 ? 'Open return' : 'Historical calculations not yet supported'}</span></button>)}</div><div className="grid md:grid-cols-2 gap-6">
+            <div className="grid md:grid-cols-2 gap-6">
               <div className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">SARS Assessment Year (1 Mar – 28/29 Feb)</label>
@@ -365,8 +365,9 @@ Your tax, made simpler • Independent service, not affiliated with SARS
                     onChange={(e) => {setAssessmentYear(Number(e.target.value));setTaxYearId('');setAuto('unknown');}}
                     className="w-full border rounded px-3 py-2 text-sm"
                   >
-                    <option value={2027}>2027 Tax Year (1 Mar 2026 – 28 Feb 2027)</option>
-                    <option value={2026}>2026 Tax Year (1 Mar 2025 – 28 Feb 2026)</option>
+                    {selectableAssessmentYears().map(year => <option key={year} value={year}>
+                      {year} {year === currentAssessmentYear() ? 'current-year estimate' : 'assessment'}
+                    </option>)}
                   </select>
                 </div>
 

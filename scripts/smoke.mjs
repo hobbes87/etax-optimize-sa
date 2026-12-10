@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
 const base = process.env.ETAX_TEST_URL ?? 'http://localhost:3000';
@@ -80,9 +80,9 @@ const facts = { dob:'1990-01-01', period:'full', disability:'none', scheme:'none
 const calc = {taxYearId:taxYear.id, facts, revision:ownerRead.data.revision};
 await call(url,json(calc),404,stranger.cookie);
 const { data } = await call(url,json(calc),200,taxpayer.cookie);
-assert.equal(data.report.liability,40572);
+assert.equal(data.report.liability, undefined);
 assert.equal(data.report.balance,1428);
-assert.deepEqual(data.report.fields,{});
+assert.equal(data.report.fields, undefined);
 await call(url,json(calc),409,taxpayer.cookie);
 const saved = await call(url+'?taxYearId='+taxYear.id, {}, 200, taxpayer.cookie);
 assert.deepEqual(saved.data.facts,facts);
@@ -92,13 +92,54 @@ await upload('ITA34','Synthetic notice','ita34.txt');
 await upload('ITSA','Synthetic statement','itsa.txt');
 const years = await call('/api/taxyear',{},200,taxpayer.cookie);
 assert.equal(years.data.taxYears[0].status,'DRAFT');
+assert.equal(years.data.taxYears[0].calculationSnapshot, undefined);
+assert.equal(years.data.taxYears[0].paymentRef, undefined);
+assert.equal(saved.data.report.fields, undefined);
+await call(url, json({ ...calc, revision: saved.data.revision, reviewed: true }), 403, taxpayer.cookie);
 assert.equal(years.data.taxYears[0].lockedAt,null);
 const older = await call('/api/taxyear', json({ openOnly: true, assessmentYear: 2026 }), 200, taxpayer.cookie);
 const olderId = older.data.taxYear.id;
 const olderReview = await call(url + '?taxYearId=' + olderId, {}, 200, taxpayer.cookie);
 const olderResult = await call(url, json({ taxYearId: olderId, revision: olderReview.data.revision, facts }), 200, taxpayer.cookie);
-assert.equal(olderResult.data.report.liability, 41797);
+assert.equal(olderResult.data.report.liability, undefined);
 assert.equal(olderResult.data.report.balance, 203);
+if (process.env.ETAX_TEST_PAYMENT === 'true') {
+  // This fixture requires a dedicated, disposable sandbox database and merchant configuration.
+  assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
+  const { PrismaClient } = await import('@prisma/client');
+  const db = new PrismaClient();
+  const reference = dossier.replaceAll('-', '').slice(0, 20) + '-29900';
+  const gatewayId = randomUUID();
+  try {
+    await db.taxYear.update({ where: { id: olderId }, data: { paymentRef: reference + '|' + gatewayId } });
+    await call('/api/tax/calculate', json({ taxYearId: olderId, revision: olderResult.data.revision, facts }), 409, taxpayer.cookie);
+    const returned = await fetch(base + '/api/paygate/return', { method: 'POST', redirect: 'manual' });
+    assert.equal(returned.status, 303);
+    const payment = {
+      PAYGATE_ID: process.env.PAYGATE_ID,
+      PAY_REQUEST_ID: gatewayId, REFERENCE: reference, TRANSACTION_STATUS: '1',
+      RESULT_CODE: '990017', AUTH_CODE: 'TEST', CURRENCY: 'ZAR', AMOUNT: '29900',
+      RESULT_DESC: 'Synthetic approval', TRANSACTION_ID: randomUUID(), RISK_INDICATOR: '',
+      PAY_METHOD: 'CC', PAY_METHOD_DETAIL: 'Synthetic',
+    };
+    const checksum = createHash('md5').update(Object.values(payment).join('') + process.env.PAYGATE_SECRET).digest('hex');
+    async function notify(body, expected) {
+      const response = await fetch(base + '/api/paygate/notify', { method: 'POST', body: new URLSearchParams(body) });
+      assert.equal(response.status, expected);
+    }
+    await notify({ ...payment, CHECKSUM: '0'.repeat(32) }, 400);
+    assert.equal((await call(url + '?taxYearId=' + olderId, {}, 200, taxpayer.cookie)).data.report.fields, undefined);
+    await notify({ ...payment, CHECKSUM: checksum }, 200);
+    await notify({ ...payment, CHECKSUM: checksum }, 200);
+    const unlocked = await call(url + '?taxYearId=' + olderId, {}, 200, taxpayer.cookie);
+    assert.equal(unlocked.data.report.liability, 41797);
+    assert.deepEqual(unlocked.data.report.fields, {});
+    await call(url + '?taxYearId=' + olderId, {}, 404, stranger.cookie);
+    console.log('PASS: checkout return, forged and repeated notifications, paid report access and account isolation.');
+  } finally {
+    await db.$disconnect();
+  }
+}
 const who = await call('/api/auth/session', {}, 200, taxpayer.cookie);
 assert.equal(who.data.user.id, taxpayer.id);
 const logout = await call('/api/auth/session', { method: 'DELETE' }, 200, taxpayer.cookie);

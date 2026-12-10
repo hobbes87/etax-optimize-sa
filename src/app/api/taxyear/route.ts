@@ -1,6 +1,13 @@
+import { selectableAssessmentYears } from '@/lib/assessment';
 import { sessionUser } from '@/lib/session';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+
+// Never serialize internal snapshots or gateway references through the dashboard API.
+function publicTaxYear<T extends { calculationSnapshot: string | null; paymentRef: string | null }>(record: T) {
+  const { calculationSnapshot, paymentRef, ...publicRecord } = record;
+  return publicRecord;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -8,7 +15,7 @@ export async function POST(req: NextRequest) {
     if (!userId) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
     const { openOnly, assessmentYear, classification, age, isSaResident, maritalRegime, scopeFlags } = await req.json();
 
-    if (![2026, 2027].includes(assessmentYear) || (!openOnly && (!Number.isInteger(age) || age < 0 || age > 120))) {
+    if (!selectableAssessmentYears().includes(assessmentYear) || (!openOnly && (!Number.isInteger(age) || age < 0 || age > 120))) {
       return NextResponse.json({ error: 'Choose a supported assessment year and valid age.' }, { status: 400 });
     }
 
@@ -48,10 +55,9 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({ taxYear });
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Failed to initialize tax year';
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ taxYear: publicTaxYear(taxYear) });
+  } catch {
+    return NextResponse.json({ error: 'Failed to initialize tax year' }, { status: 500 });
   }
 }
 
@@ -66,9 +72,8 @@ export async function GET(req: NextRequest) {
       orderBy: { assessmentYear: 'desc' },
     });
 
-    return NextResponse.json({ taxYears });
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Failed to fetch tax years';
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ taxYears: taxYears.map(publicTaxYear) });
+  } catch {
+    return NextResponse.json({ error: 'Failed to fetch tax years' }, { status: 500 });
   }
 }

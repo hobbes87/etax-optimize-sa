@@ -9,11 +9,35 @@ export const sources = {
   legislation: 'https://www.gov.za/documents/income-tax-act-29-may-1962-0000',
   foreign: 'https://www.sars.gov.za/legal-counsel/interpretation-rulings/interpretation-notes/in-1-20/',
 };
-export const version = 'ZA-ITR12-2026-12-08.1';
+export const version = 'ZA-ITR12-2026-12-10.1';
+// SARS lists unchanged individual rates and medical credits from 2024 through 2026.
+const rates2024 = { bands: [237100,370500,512800,673000,857900,1817000], rebates: [17235,9444,3145], monthly: [364,246], retirementCap: 350000 };
 export const rules = {
-  2026: { bands: [237100,370500,512800,673000,857900,1817000], rebates: [17235,9444,3145], monthly: [364,246], retirementCap: 350000, form: true },
+  2024: { ...rates2024, form: false },
+  2025: { ...rates2024, form: false },
+  2026: { ...rates2024, form: true },
   2027: { bands: [245100,383100,530200,695800,887000,1878600], rebates: [17820,9765,3249], monthly: [376,254], retirementCap: 430000, form: false },
 };
+export function currentAssessmentYear(now = new Date()) {
+  const [year, month] = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Johannesburg', year: 'numeric', month: 'numeric',
+  }).formatToParts(now).filter(part => part.type === 'year' || part.type === 'month')
+    .reduce<[number, number]>((result, part) => {
+      result[part.type === 'year' ? 0 : 1] = Number(part.value);
+      return result;
+    }, [0, 0]);
+  return year + (month >= 3 ? 1 : 0);
+}
+
+export function selectableAssessmentYears(now?: Date) {
+  const current = currentAssessmentYear(now);
+  return [current, current - 1, current - 2, current - 3].filter(year => Object.hasOwn(rules, year));
+}
+
+function lastFebruaryDay(year: number) {
+  return new Date(Date.UTC(year, 2, 0)).getUTCDate();
+}
+
 const amount = z.number().finite().nonnegative().max(1e12).multipleOf(0.01);
 const date = z.string().date();
 const reference = z.string().trim().min(1).max(100);
@@ -54,7 +78,7 @@ export type Year=keyof typeof rules;
 const money=(n:number)=>Math.round((n+Number.EPSILON)*100)/100;
 export function assess(year:Year,f:Facts,transactions:MedicalRow[]) {
   const r=rules[year];
-  const end=year+'-02-28', start=(year-1)+'-03-01';
+  const end=year+'-02-'+lastFebruaryDay(year), start=(year-1)+'-03-01';
   const age=year-Number(f.dob.slice(0,4))-(f.dob.slice(5)>end.slice(5)?1:0);
   const issues:string[]=[];
   if(age<0 || age>120) issues.push('Confirm date of birth at assessment year-end.');
@@ -102,7 +126,7 @@ export function assess(year:Year,f:Facts,transactions:MedicalRow[]) {
     ageRebate:f.period==='full'&&age>=0&&age<=120?ageRebate:null,mtc,qualifying:money(qualifying),amtc:issues.length?null:amtc,
     payrollMtc:f.payrollMtc,paye:f.paye,provisional:f.provisional,liability,balance,
     fields:r.form && !issues.length && f.assessment!=='correct' && f.assessment!=='unknown'?fields:{},
-    guidance:!r.form?'2027 estimate only. Filing dates and final field mappings await verification.':
+    guidance:!r.form?(year > 2026 ? year+' estimate only. Filing dates and final field mappings await verification.' : 'Historical estimate. Check your assessment notice and verify available filing, correction or objection options with SARS.'):
       f.assessment==='correct'?'Review your ITA34. If the auto-assessment is complete and correct, no further acceptance is required.':
       f.assessment==='unknown'?'Check SARS correspondence for an ITA34 before preparing your filing.':
       f.assessment==='incorrect'?'Check the deadline on your ITA34'+(f.noticeDate?' dated '+f.noticeDate:'')+'. Edit your original ITR12 or request an extension with reasons. Verify the later applicable deadline for a late-issued assessment.':

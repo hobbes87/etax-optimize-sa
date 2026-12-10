@@ -24,8 +24,7 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ transaction: updated });
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Failed to update transaction';
-    return NextResponse.json({ error: msg }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Failed to update transaction' }, { status: 500 });
   }
 }

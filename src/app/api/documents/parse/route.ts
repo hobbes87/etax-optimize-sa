@@ -77,9 +77,8 @@ export async function POST(req: NextRequest) {
       transactions,
       documents,
     });
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Document parsing failed';
-    return NextResponse.json({ error: msg }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Document parsing failed' }, { status: 500 });
   }
 }
 
