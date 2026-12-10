@@ -1,6 +1,7 @@
 'use client';
 
 import AssessmentReview from './AssessmentReview';
+import TaxProfileForm from './TaxProfile';
 import { currentAssessmentYear, selectableAssessmentYears, type Facts } from '@/lib/assessment';
 import React, { useEffect, useState } from 'react';
 import {
@@ -236,7 +237,7 @@ Your tax, made simpler • Independent service, not affiliated with SARS
             </p>
           </div>
           {user && (
-            <div className="flex items-center gap-3 text-xs bg-[#002F5F]/70 px-3 py-1.5 rounded border border-[#C59B27]/50">
+            <div className="flex items-center gap-3 text-xs bg-[#003B70]/70 px-3 py-1.5 rounded border border-[#C59B27]/50">
               <ShieldCheck className="w-4 h-4 text-[#C59B27]" />
               <span>{user.fullName} ({user.phone})</span>
               <button type="button" onClick={signOut} className="underline">Sign out</button>
@@ -260,7 +261,7 @@ Your tax, made simpler • Independent service, not affiliated with SARS
                 disabled={num !== 1 && !taxYearId}
                 onClick={() => setStage(num as Stage)}
                 className={`px-3 py-1.5 rounded text-xs font-semibold transition ${
-                  stage === num ? 'bg-[#002F5F] text-white' : 'bg-slate-100 text-[#002F5F] hover:bg-slate-200'
+                  stage === num ? 'bg-[#003B70] text-white' : 'bg-slate-100 text-[#003B70] hover:bg-slate-200'
                 }`}
               >
                 {label}
@@ -272,15 +273,15 @@ Your tax, made simpler • Independent service, not affiliated with SARS
 
       <main className="flex-1 max-w-6xl w-full mx-auto p-6">
         {statusMsg && (
-          <div className="mb-4 p-3 rounded bg-blue-50 border border-blue-200 text-xs text-[#002F5F] font-medium">
+          <div className="mb-4 p-3 rounded bg-blue-50 border border-blue-200 text-xs text-[#003B70] font-medium">
             {statusMsg}
           </div>
         )}
 
         {/* STAGE 0: AUTHENTICATION */}
         {!user && (
-          <div className="max-w-md mx-auto bg-white rounded-lg border border-slate-300 border-t-4 border-t-[#002F5F] p-6 shadow-sm">
-            <h2 className="text-lg font-bold text-[#002F5F] mb-1">
+          <div className="max-w-md mx-auto bg-white rounded-lg border border-slate-300 border-t-4 border-t-[#003B70] p-6 shadow-sm">
+            <h2 className="text-lg font-bold text-[#003B70] mb-1">
               {authMode === 'LOGIN'
                 ? 'Sign in to your account'
                 : authMode === 'REGISTER'
@@ -336,7 +337,7 @@ Your tax, made simpler • Independent service, not affiliated with SARS
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full flex items-center justify-center gap-2 bg-[#002F5F] hover:bg-[#007A87] text-white font-semibold py-2 rounded text-sm"
+                className="w-full flex items-center justify-center gap-2 bg-[#003B70] hover:bg-[#005DAA] text-white font-semibold py-2 rounded text-sm"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>{authMode === 'OTP' ? 'Verify and sign in' : authMode === 'RESET_OTP' ? 'Reset password' : 'Continue securely'}</span>
@@ -344,11 +345,11 @@ Your tax, made simpler • Independent service, not affiliated with SARS
             </form>
 
             <div className="mt-4 pt-3 border-t text-center">
-              {authMode === 'LOGIN' && <button type="button" onClick={() => { setAuthMode('RESET'); setStatusMsg(''); }} className="block mx-auto mb-3 text-xs font-semibold text-[#007A87] hover:underline">Forgot your password?</button>}
+              {authMode === 'LOGIN' && <button type="button" onClick={() => { setAuthMode('RESET'); setStatusMsg(''); }} className="block mx-auto mb-3 text-xs font-semibold text-[#005DAA] hover:underline">Forgot your password?</button>}
               <button
                 type="button"
                 onClick={() => { setSandboxOtp(''); setPendingUserId(''); setStatusMsg(''); setAuthMode(authMode === 'LOGIN' ? 'REGISTER' : 'LOGIN'); }}
-                className="text-xs font-semibold text-[#007A87] hover:underline"
+                className="text-xs font-semibold text-[#005DAA] hover:underline"
               >
                 {authMode === 'LOGIN' ? 'New Taxpayer? Register Account' : 'Already Registered? Sign In'}
               </button>
@@ -358,8 +359,8 @@ Your tax, made simpler • Independent service, not affiliated with SARS
 
         {/* STAGE 1 */}
         {user && stage === 1 && (
-          <div className="bg-white rounded-lg border border-slate-300 border-t-4 border-t-[#002F5F] p-6 shadow-sm">
-            <h2 className="text-lg font-bold text-[#002F5F]">Welcome back — choose your tax return</h2>
+          <div className="bg-white rounded-lg border border-slate-300 border-t-4 border-t-[#003B70] p-6 shadow-sm">
+            <h2 className="text-lg font-bold text-[#003B70]">Welcome back — choose your tax return</h2>
             <p className="text-xs text-slate-600 mb-5">
               Choose the assessment year shown on your certificates and check your SARS notices.
             </p>
@@ -392,7 +393,7 @@ Your tax, made simpler • Independent service, not affiliated with SARS
               <button
                 onClick={saveStage1AndContinue}
                 disabled={loading}
-                className="bg-[#002F5F] hover:bg-[#007A87] text-white px-5 py-2 rounded text-sm font-semibold"
+                className="bg-[#003B70] hover:bg-[#005DAA] text-white px-5 py-2 rounded text-sm font-semibold"
               >
                 {loading ? 'Saving...' : 'Open assessment and continue →'}
               </button>
@@ -401,10 +402,11 @@ Your tax, made simpler • Independent service, not affiliated with SARS
         )}
 
         {/* STAGE 2 */}
+        {user && stage === 2 && taxYearId && <TaxProfileForm key={taxYearId} id={taxYearId} />}
         {user && stage === 2 && (
-          <div className="bg-white rounded-lg border border-slate-300 border-t-4 border-t-[#002F5F] p-6 shadow-sm">
+          <div className="bg-white rounded-lg border border-slate-300 border-t-4 border-t-[#003B70] p-6 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <h2 className="text-lg font-bold text-[#002F5F]">Upload your tax documents</h2>
+              <h2 className="text-lg font-bold text-[#003B70]">Upload your tax documents</h2>
               <button
                 type="button"
                 onClick={handleLoadSampleStatement}
@@ -446,7 +448,7 @@ Your tax, made simpler • Independent service, not affiliated with SARS
 
             {documents.length > 0 && (
               <div className="mt-4 border rounded p-3 bg-slate-50">
-                <p className="text-xs font-bold text-[#002F5F] mb-2">Uploaded documents ({documents.length})</p>
+                <p className="text-xs font-bold text-[#003B70] mb-2">Uploaded documents ({documents.length})</p>
                 <div className="space-y-1.5 text-xs">
                   {documents.map((doc) => (
                     <div key={doc.id} className="flex justify-between bg-white p-2 rounded border">
@@ -462,7 +464,7 @@ Your tax, made simpler • Independent service, not affiliated with SARS
               <button onClick={() => setStage(1)} className="border border-slate-300 px-4 py-2 rounded text-sm font-semibold">
                 ← Back
               </button>
-              <button onClick={() => setStage(3)} className="bg-[#002F5F] hover:bg-[#007A87] text-white px-5 py-2 rounded text-sm font-semibold">
+              <button onClick={() => setStage(3)} className="bg-[#003B70] hover:bg-[#005DAA] text-white px-5 py-2 rounded text-sm font-semibold">
                 Review transactions ({transactions.length} items) →
               </button>
             </div>
@@ -471,8 +473,8 @@ Your tax, made simpler • Independent service, not affiliated with SARS
 
         {/* STAGE 3 */}
         {user && stage === 3 && (
-          <div className="bg-white rounded-lg border border-slate-300 border-t-4 border-t-[#002F5F] p-6 shadow-sm">
-            <h2 className="text-lg font-bold text-[#002F5F]">Review your transactions</h2>
+          <div className="bg-white rounded-lg border border-slate-300 border-t-4 border-t-[#003B70] p-6 shadow-sm">
+            <h2 className="text-lg font-bold text-[#003B70]">Review your transactions</h2>
             <p className="text-xs text-slate-600 mb-4">
               Review parsed bank transactions and verify your IRP5 summary figures before running the deterministic South African tax engine.
             </p>
@@ -501,7 +503,7 @@ Your tax, made simpler • Independent service, not affiliated with SARS
                       </select>
                       <button
                         onClick={() => clarifyTransaction(item.id, item.sarsCode)}
-                        className="bg-[#007A87] text-white px-3 py-1 rounded font-semibold"
+                        className="bg-[#005DAA] text-white px-3 py-1 rounded font-semibold"
                       >
                         Confirm
                       </button>
@@ -527,7 +529,7 @@ Your tax, made simpler • Independent service, not affiliated with SARS
                       <tr key={tx.id}>
                         <td className="p-2.5 font-mono">{tx.txDate}</td>
                         <td className="p-2.5">{tx.description}</td>
-                        <td className="p-2.5 font-mono font-bold text-[#002F5F]">{tx.sarsCode}</td>
+                        <td className="p-2.5 font-mono font-bold text-[#003B70]">{tx.sarsCode}</td>
                         <td className="p-2.5 text-right font-mono">R {tx.amount.toFixed(2)}</td>
                       </tr>
                     ))}
@@ -543,7 +545,7 @@ Your tax, made simpler • Independent service, not affiliated with SARS
               <button
                 onClick={() => setStage(4)}
                 disabled={loading}
-                className="bg-[#002F5F] hover:bg-[#007A87] text-white px-5 py-2 rounded text-sm font-semibold"
+                className="bg-[#003B70] hover:bg-[#005DAA] text-white px-5 py-2 rounded text-sm font-semibold"
               >
                 {loading ? 'Calculating...' : 'Review evidence and calculate →'}
               </button>
@@ -554,12 +556,12 @@ Your tax, made simpler • Independent service, not affiliated with SARS
         {user && stage === 4 && taxYearId && <AssessmentReview key={taxYearId} id={taxYearId} year={assessmentYear} rows={transactions} auto={auto}/>}
         {/* STAGE 6 */}
         {user && stage === 6 && (
-          <div className="bg-white rounded-lg border border-slate-300 border-t-4 border-t-[#002F5F] p-6 shadow-sm space-y-5">
-            <h2 className="text-lg font-bold text-[#002F5F]">Stage 6: SARS Calculation Verification, ITA34 Assessment</h2>
+          <div className="bg-white rounded-lg border border-slate-300 border-t-4 border-t-[#003B70] p-6 shadow-sm space-y-5">
+            <h2 className="text-lg font-bold text-[#003B70]">Stage 6: SARS Calculation Verification, ITA34 Assessment</h2>
 
             <div className="grid md:grid-cols-3 gap-4 text-xs">
               <div className="border rounded p-4 bg-slate-50">
-                <div className="flex items-center gap-2 font-bold text-[#002F5F] mb-2">
+                <div className="flex items-center gap-2 font-bold text-[#003B70] mb-2">
                   <FileText className="w-4 h-4" /> 1. Pre-Submission Calculation
                 </div>
                 <p className="text-slate-600 mb-3">
@@ -574,7 +576,7 @@ Your tax, made simpler • Independent service, not affiliated with SARS
               </div>
 
               <div className="border rounded p-4 bg-slate-50">
-                <div className="flex items-center gap-2 font-bold text-[#002F5F] mb-2">
+                <div className="flex items-center gap-2 font-bold text-[#003B70] mb-2">
                   <AlertTriangle className="w-4 h-4 text-amber-600" /> 2. Notice of Assessment (ITA34)
                 </div>
                 <p className="text-slate-600 mb-3">
@@ -589,7 +591,7 @@ Your tax, made simpler • Independent service, not affiliated with SARS
               </div>
 
               <div className="border rounded p-4 bg-slate-50">
-                <div className="flex items-center gap-2 font-bold text-[#002F5F] mb-2">
+                <div className="flex items-center gap-2 font-bold text-[#003B70] mb-2">
                   <Lock className="w-4 h-4 text-emerald-700" /> 3. Statement of Account (ITSA)
                 </div>
                 <p className="text-slate-600 mb-3">

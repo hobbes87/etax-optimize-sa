@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { storedProfileNeedsReview } from '@/lib/tax-profile';
 import { sessionUser } from '@/lib/session';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -17,6 +18,7 @@ export async function POST(req: NextRequest) {
 
     if (!taxYear) return NextResponse.json({ error: 'Tax year not found.' }, { status: 404 });
 
+    if (storedProfileNeedsReview(taxYear.scopeFlags)) return NextResponse.json({ error: 'Your tax profile requires specialist review.' }, { status: 422 });
     if (isAmendment) return NextResponse.json({ error: 'Amendment checkout is unavailable.' }, { status: 409 });
     if (!['DRAFT', 'CALCULATED_PREVIEW'].includes(taxYear.status)) return NextResponse.json({ error: 'Calculate a preview before checkout.' }, { status: 409 });
     const amountCents = assessmentPriceCents(taxYear.classification);

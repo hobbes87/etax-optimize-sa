@@ -53,6 +53,14 @@ const { data: { taxYear } } = await call('/api/taxyear', json({
   userId: stranger.id, assessmentYear: 2027, age: 35, scopeFlags: {},
 }), 200, taxpayer.cookie);
 assert.equal(taxYear.userId, taxpayer.id);
+const profileUrl = '/api/taxyear/profile';
+const profile = { employment: 'self-employed', residency: 'resident', additionalIncome: ['rental'], documents: ['retirement'] };
+const profilePatch = { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ taxYearId: taxYear.id, profile }) };
+await call(profileUrl, profilePatch, 404, stranger.cookie);
+const profileSaved = await call(profileUrl, profilePatch, 200, taxpayer.cookie);
+assert.ok(profileSaved.data.checklist.some(item => item.includes('Rental')));
+assert.deepEqual((await call(profileUrl + '?taxYearId=' + taxYear.id, {}, 200, taxpayer.cookie)).data.profile, profile);
+await call(profileUrl + '?taxYearId=' + taxYear.id, {}, 404, stranger.cookie);
 const { data: strangerYears } = await call('/api/taxyear?userId=' + taxpayer.id, {}, 200, stranger.cookie);
 assert.deepEqual(strangerYears.taxYears, []);
 
@@ -87,6 +95,8 @@ const facts = { dob:'1990-01-01', period:'full', disability:'none', scheme:'none
   foreign:false, otherIncome:false, reconciled:true, assessment:'none', taxpayerType:'non-provisional' };
 const calc = {taxYearId:taxYear.id, facts, revision:ownerRead.data.revision};
 await call(url,json(calc),404,stranger.cookie);
+await call(url,json(calc),422,taxpayer.cookie);
+await call(profileUrl, { ...profilePatch, body: JSON.stringify({ taxYearId: taxYear.id, profile: { ...profile, employment: 'employed', additionalIncome: [] } }) }, 200, taxpayer.cookie);
 const { data } = await call(url,json(calc),200,taxpayer.cookie);
 assert.equal(data.report.liability, undefined);
 assert.equal(data.report.balance,1428);

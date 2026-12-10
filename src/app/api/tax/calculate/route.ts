@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { factsSchema, assess, rules, type Assessment, type Year } from '@/lib/assessment';
 import { assessmentPriceCents } from '@/lib/paygate';
 import { prisma } from '@/lib/prisma';
+import { storedProfileNeedsReview } from '@/lib/tax-profile';
 import { sessionUser } from '@/lib/session';
 
 const revision = (snapshot:string|null) => createHash('sha256').update(snapshot ?? '').digest('hex');
@@ -27,6 +28,7 @@ export async function GET(req:NextRequest) {
   const record=await prisma.taxYear.findFirst({where:{id:req.nextUrl.searchParams.get('taxYearId')??'',userId}});
   if(!record) return error('Assessment not found.',404);
   const snapshot=JSON.parse(record.calculationSnapshot??'null');
+  if (storedProfileNeedsReview(record.scopeFlags)) return NextResponse.json({revision:revision(record.calculationSnapshot),facts:snapshot?.facts??null,checkoutCents:null,report:null,reviewed:false},{headers:{'Cache-Control':'no-store'}});
   return NextResponse.json({revision:revision(record.calculationSnapshot),facts:snapshot?.facts??null,checkoutCents:checkout(record),
     legacy:!!snapshot&&!snapshot.facts,report:visibleReport(record.status,snapshot?.report??null), reviewed:snapshot?.reviewed===true},{headers:{'Cache-Control':'no-store'}});
 }
@@ -37,6 +39,7 @@ export async function POST(req:NextRequest) {
   if(typeof body?.taxYearId!=='string') return error('Choose an assessment.',400);
   const record=await prisma.taxYear.findFirst({where:{id:body.taxYearId,userId},include:{transactions:true}});
   if(!record) return error('Assessment not found.',404);
+  if (storedProfileNeedsReview(record.scopeFlags)) return error('Your tax profile includes business, residency or other income scenarios that require specialist review. No estimate is available for these inputs.', 422);
   if(record.lockedAt) return error('This historical assessment is closed.',409);
   if(!(record.assessmentYear in rules)) return error('Rules for this year need verification.',422);
   const parsed=factsSchema.safeParse(body.facts);
