@@ -40,7 +40,8 @@ const taxpayer = await account(1);
 const stranger = await account(2);
 await call('/api/auth/otp', json({ action: 'REQUEST_OTP', purpose: 'LOGIN', identifier: taxpayer.email, password: 'Incorrect password' }), 401);
 const { data: login } = await call('/api/auth/otp', json({ action: 'REQUEST_OTP', purpose: 'LOGIN', identifier: taxpayer.email, password }));
-await call('/api/auth/otp', json({ action: 'VERIFY_OTP', userId: taxpayer.id, otp: login.sandboxOtp }));
+const secondLogin = await call('/api/auth/otp', json({ action: 'VERIFY_OTP', userId: taxpayer.id, otp: login.sandboxOtp }));
+const secondCookie = secondLogin.response.headers.get('set-cookie').split(';')[0];
 const { data: { taxYear } } = await call('/api/taxyear', json({
   userId: stranger.id, assessmentYear: 2027, age: 35, scopeFlags: {},
 }), 200, taxpayer.cookie);
@@ -144,4 +145,7 @@ const who = await call('/api/auth/session', {}, 200, taxpayer.cookie);
 assert.equal(who.data.user.id, taxpayer.id);
 const logout = await call('/api/auth/session', { method: 'DELETE' }, 200, taxpayer.cookie);
 assert.match(logout.response.headers.get('set-cookie'), /etax_session=;/);
+assert.equal((await call('/api/auth/session', {}, 200, taxpayer.cookie)).data.user, null);
+await call('/api/taxyear', {}, 401, taxpayer.cookie);
+assert.equal((await call('/api/auth/session', {}, 200, secondCookie)).data.user.id, taxpayer.id);
 console.log('PASS: registration, sign-in, session, account isolation, CSV and PDF import, ledger, persisted 2026 and 2027 calculations, documents, sign-out.');

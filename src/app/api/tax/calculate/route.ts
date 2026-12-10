@@ -22,7 +22,7 @@ function checkout(record: { status: string; classification: string; calculationS
   return assessmentPriceCents(record.classification);
 }
 export async function GET(req:NextRequest) {
-  const userId=sessionUser(req);
+  const userId=await sessionUser(req);
   if(!userId) return error('Sign in first.',401);
   const record=await prisma.taxYear.findFirst({where:{id:req.nextUrl.searchParams.get('taxYearId')??'',userId}});
   if(!record) return error('Assessment not found.',404);
@@ -31,7 +31,7 @@ export async function GET(req:NextRequest) {
     legacy:!!snapshot&&!snapshot.facts,report:visibleReport(record.status,snapshot?.report??null), reviewed:snapshot?.reviewed===true},{headers:{'Cache-Control':'no-store'}});
 }
 export async function POST(req:NextRequest) {
-  const userId=sessionUser(req);
+  const userId=await sessionUser(req);
   if(!userId) return error('Sign in first.',401);
   const body=await req.json().catch(()=>null);
   if(typeof body?.taxYearId!=='string') return error('Choose an assessment.',400);

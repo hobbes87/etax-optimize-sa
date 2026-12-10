@@ -7,7 +7,7 @@ import { parseBankStatementText } from '@/lib/parser';
 
 export async function POST(req: NextRequest) {
   try {
-    const userId = sessionUser(req);
+    const userId = await sessionUser(req);
     if (!userId) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
     const formData = await req.formData();
     const file = formData.get('file') as File | null;

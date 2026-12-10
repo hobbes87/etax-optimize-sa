@@ -36,9 +36,11 @@ In Chrome open `chrome://extensions` or in Edge open `edge://extensions`. Enable
 - [x] Add historical estimates and choose the assessment window using South African dates.
 - [x] Update Next.js, Zod and PostCSS to clear the runtime dependency audit.
 - [ ] Verify isolated hosted preview data, SMS delivery, and PayGate sandbox settlement.
-- [ ] Complete password recovery, session revocation, account settings and deletion, audit trails, and abuse controls.
+- [ ] Complete password recovery, account settings and deletion, audit trails, and abuse controls.
 - [ ] Complete guided profiling, private document storage, OCR and additional formats, malware scanning, extraction and reconciliation.
 - [ ] Complete broader deterministic tax coverage, verified source-code mapping, live research and the AI assistant.
 - [ ] Complete payment history and receipts, production-grade privacy and recovery controls, browser and responsive UI verification, and production release checks.
 
 Vercel runtime settings required for authentication are `DATABASE_URL`, `AUTH_SECRET`, `OTP_PEPPER`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER`. Set `ETAX_SANDBOX=false` for live delivery. Keep preview and production database credentials separate. Checkout additionally requires `PAYGATE_ID`, `PAYGATE_SECRET` and `NEXT_PUBLIC_APP_URL`. Use merchant sandbox credentials for preview.
+
+Sessions expire after eight hours. Signing out revokes that session on the server. Deploy the revocable sessions migration before serving this version. On upgrade, previously issued cookies require users to sign in again.

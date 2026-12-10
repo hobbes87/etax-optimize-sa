@@ -11,7 +11,7 @@ function publicTaxYear<T extends { calculationSnapshot: string | null; paymentRe
 
 export async function POST(req: NextRequest) {
   try {
-    const userId = sessionUser(req);
+    const userId = await sessionUser(req);
     if (!userId) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
     const { openOnly, assessmentYear, classification, age, isSaResident, maritalRegime, scopeFlags } = await req.json();
 
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const userId = sessionUser(req);
+    const userId = await sessionUser(req);
     if (!userId) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
 
     const taxYears = await prisma.taxYear.findMany({

@@ -112,7 +112,7 @@ export async function POST(req: NextRequest) {
         return tx.user.update({ where: { id: userId }, data: { isVerified: true } });
       });
       if (!user) return NextResponse.json({ error: 'Verification code already used or expired.' }, { status: 400 });
-      return setSession(NextResponse.json({
+      return await setSession(NextResponse.json({
         authenticated: true,
         user: { id: user.id, fullName: user.fullName, email: user.email, phone: user.phone },
       }), user.id, req);

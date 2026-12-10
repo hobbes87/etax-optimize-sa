@@ -110,3 +110,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS "TaxYear_userId_assessmentYear_key" ON "TaxYea
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "Transaction_taxYearId_txFingerprint_key" ON "Transaction"("taxYearId", "txFingerprint");
+
+CREATE TABLE IF NOT EXISTS "Session" (
+    "tokenHash" TEXT NOT NULL PRIMARY KEY,
+    "userId" TEXT NOT NULL,
+    "expiresAt" DATETIME NOT NULL,
+    CONSTRAINT "Session_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS "Session_userId_expiresAt_idx" ON "Session"("userId", "expiresAt");

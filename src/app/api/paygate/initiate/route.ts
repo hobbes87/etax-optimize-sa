@@ -6,7 +6,7 @@ import { assessmentPriceCents, generatePayGateChecksum } from '@/lib/paygate';
 
 export async function POST(req: NextRequest) {
   try {
-    const userId = sessionUser(req);
+    const userId = await sessionUser(req);
     if (!userId) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
     const { taxYearId, isAmendment } = await req.json();
     if (typeof taxYearId !== 'string' || !taxYearId) return NextResponse.json({ error: 'Tax year is required.' }, { status: 400 });

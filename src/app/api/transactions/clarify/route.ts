@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 
 export async function POST(req: NextRequest) {
   try {
-    const userId = sessionUser(req);
+    const userId = await sessionUser(req);
     if (!userId) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
     const { transactionId, sarsCode } = await req.json();
     if (!transactionId || !sarsCode) {

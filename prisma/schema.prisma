@@ -20,6 +20,7 @@ model User {
   updatedAt           DateTime    @updatedAt
   taxYears            TaxYear[]
   otpCodes            OtpToken[]
+  sessions            Session[]
   auditLogs           AuditLog[]
 }
 
@@ -94,4 +95,13 @@ model AuditLog {
   action    String
   metaHash  String
   createdAt DateTime @default(now())
+}
+
+model Session {
+  tokenHash String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+
+  @@index([userId, expiresAt])
 }
