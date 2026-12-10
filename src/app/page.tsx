@@ -45,13 +45,13 @@ export default function TaxEngineWorkspace() {
 
   // Stage 0: Auth & POPIA Gate
   const [user, setUser] = useState<{ id: string; fullName: string; email: string; phone: string } | null>(null);
-  const [authMode, setAuthMode] = useState<'LOGIN' | 'REGISTER' | 'OTP'>('REGISTER');
+  const [authMode, setAuthMode] = useState<'LOGIN' | 'REGISTER' | 'OTP'>('LOGIN');
   const [pendingUserId, setPendingUserId] = useState('');
   const [sandboxOtp, setSandboxOtp] = useState('');
 
   // Active TaxYear Record
   const [taxYearId, setTaxYearId] = useState('');
-  const [assessmentYear, setAssessmentYear] = useState(2027);
+  const [assessmentYear, setAssessmentYear] = useState(2026);
   const [auto, setAuto] = useState<Facts['assessment']>('unknown');
 
   // Stage 2 & 3: Vault Documents & Deduplicated Transactions
@@ -222,12 +222,12 @@ export default function TaxEngineWorkspace() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="bg-gradient-to-r from-[#002F5F] via-[#004B87] to-[#007A87] text-white border-b-4 border-[#C59B27] px-6 py-4 shadow">
+      <header className="bg-[#003B70] text-white border-b-4 border-[#005DAA] px-6 py-4 shadow">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold tracking-tight">eTaxOptimize SA — SARS Compliance & Guided eFiling Vault</h1>
+            <h1 className="text-xl font-bold tracking-tight">eTaxOptimize SA</h1>
             <p className="text-xs text-slate-200 mt-0.5">
-South African tax estimates and guided SARS eFiling
+Your tax, made simpler • Independent service, not affiliated with SARS
             </p>
           </div>
           {user && (
@@ -244,10 +244,10 @@ South African tax estimates and guided SARS eFiling
         <nav className="bg-white border-b border-slate-200 px-6 py-3">
           <div className="max-w-6xl mx-auto flex flex-wrap gap-2">
             {[
-              [1, '1. Classification & Scope'],
-              [2, '2. Document Upload'],
-              [3, '3. Ledger & Clarify'],
-              [4, '4. Assessment & filing guide'],
+              [1, '1. My tax returns'],
+              [2, '2. My documents'],
+              [3, '3. Review information'],
+              [4, '4. Calculate and review'],
               [6, '5. SARS documents'],
             ].map(([num, label]) => (
               <button
@@ -277,12 +277,12 @@ South African tax estimates and guided SARS eFiling
           <div className="max-w-md mx-auto bg-white rounded-lg border border-slate-300 border-t-4 border-t-[#002F5F] p-6 shadow-sm">
             <h2 className="text-lg font-bold text-[#002F5F] mb-1">
               {authMode === 'LOGIN'
-                ? 'Taxpayer Vault Sign In'
+                ? 'Sign in to your account'
                 : authMode === 'REGISTER'
-                  ? 'Create Multi-Year Taxpayer Account'
-                  : 'Verify 6-Digit SMS OTP'}
+                  ? 'Create your account'
+                  : 'Verify your cellphone'}
             </h2>
-            <p className="text-xs text-slate-500 mb-4">Protected by +27 mobile OTP verification & POPIA consent gate.</p>
+            <p className="text-xs text-slate-500 mb-4">Use your South African cellphone number to verify your account.</p>
 
             {sandboxOtp && (
               <div className="mb-4 p-3 bg-amber-50 border border-amber-300 rounded text-xs text-amber-900">
@@ -293,7 +293,7 @@ South African tax estimates and guided SARS eFiling
             <form onSubmit={handleAuthSubmit} className="space-y-3">
               {authMode === 'REGISTER' && (
                 <>
-                  <input name="fullName" required placeholder="Full Legal Name (e.g. Ryan Pillay)" className="w-full border rounded px-3 py-2 text-sm" />
+                  <input name="fullName" required placeholder="Full legal name" className="w-full border rounded px-3 py-2 text-sm" />
                   <input name="email" type="email" required placeholder="Email Address" className="w-full border rounded px-3 py-2 text-sm" />
                   <input name="phone" required placeholder="SA Mobile Number (e.g. 0821234567)" className="w-full border rounded px-3 py-2 text-sm" />
                   <input name="password" type="password" required placeholder="Create Password" className="w-full border rounded px-3 py-2 text-sm" />
@@ -332,7 +332,7 @@ South African tax estimates and guided SARS eFiling
                 className="w-full flex items-center justify-center gap-2 bg-[#002F5F] hover:bg-[#007A87] text-white font-semibold py-2 rounded text-sm"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>{authMode === 'OTP' ? 'Verify Code & Enter Vault' : 'Continue with SMS OTP'}</span>
+                <span>{authMode === 'OTP' ? 'Verify and sign in' : 'Continue securely'}</span>
               </button>
             </form>
 
@@ -351,12 +351,12 @@ South African tax estimates and guided SARS eFiling
         {/* STAGE 1 */}
         {user && stage === 1 && (
           <div className="bg-white rounded-lg border border-slate-300 border-t-4 border-t-[#002F5F] p-6 shadow-sm">
-            <h2 className="text-lg font-bold text-[#002F5F]">Stage 1: Taxpayer Classification & Consideration Scope</h2>
+            <h2 className="text-lg font-bold text-[#002F5F]">Welcome back — choose your tax return</h2>
             <p className="text-xs text-slate-600 mb-5">
               Choose the assessment year shown on your certificates and check your SARS notices.
             </p>
 
-            <div className="grid md:grid-cols-2 gap-6">
+            <div className="mb-6 grid gap-3 sm:grid-cols-3">{[2026, 2025, 2024].map(year => <button key={year} type="button" disabled={year !== 2026} onClick={() => {setAssessmentYear(year);setTaxYearId('');setAuto('unknown');}} className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-left disabled:opacity-70"><span className="block text-xl font-bold text-[#003B70]">{year}</span><span className="text-sm">{year === 2026 ? 'Open return' : 'Historical calculations not yet supported'}</span></button>)}</div><div className="grid md:grid-cols-2 gap-6">
               <div className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">SARS Assessment Year (1 Mar – 28/29 Feb)</label>
@@ -395,7 +395,7 @@ South African tax estimates and guided SARS eFiling
         {user && stage === 2 && (
           <div className="bg-white rounded-lg border border-slate-300 border-t-4 border-t-[#002F5F] p-6 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <h2 className="text-lg font-bold text-[#002F5F]">Stage 2: Categorized Document Upload & SHA-256 Vault</h2>
+              <h2 className="text-lg font-bold text-[#002F5F]">Upload your tax documents</h2>
               <button
                 type="button"
                 onClick={handleLoadSampleStatement}
@@ -437,7 +437,7 @@ South African tax estimates and guided SARS eFiling
 
             {documents.length > 0 && (
               <div className="mt-4 border rounded p-3 bg-slate-50">
-                <p className="text-xs font-bold text-[#002F5F] mb-2">Vaulted Documents ({documents.length})</p>
+                <p className="text-xs font-bold text-[#002F5F] mb-2">Uploaded documents ({documents.length})</p>
                 <div className="space-y-1.5 text-xs">
                   {documents.map((doc) => (
                     <div key={doc.id} className="flex justify-between bg-white p-2 rounded border">
@@ -454,7 +454,7 @@ South African tax estimates and guided SARS eFiling
                 ← Back
               </button>
               <button onClick={() => setStage(3)} className="bg-[#002F5F] hover:bg-[#007A87] text-white px-5 py-2 rounded text-sm font-semibold">
-                Review Parsed Ledger ({transactions.length} items) →
+                Review transactions ({transactions.length} items) →
               </button>
             </div>
           </div>
@@ -463,7 +463,7 @@ South African tax estimates and guided SARS eFiling
         {/* STAGE 3 */}
         {user && stage === 3 && (
           <div className="bg-white rounded-lg border border-slate-300 border-t-4 border-t-[#002F5F] p-6 shadow-sm">
-            <h2 className="text-lg font-bold text-[#002F5F]">Stage 3: Uncertain Item Clarification & Source-Code Ledger</h2>
+            <h2 className="text-lg font-bold text-[#002F5F]">Review your transactions</h2>
             <p className="text-xs text-slate-600 mb-4">
               Review parsed bank transactions and verify your IRP5 summary figures before running the deterministic South African tax engine.
             </p>
